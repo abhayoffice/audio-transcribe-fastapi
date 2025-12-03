@@ -24,18 +24,20 @@ def get_transcription_pipeline():
     global pipe
     if "pipe" not in globals():
         logger.info("Loading the transcription pipeline!")
-        parent_dir = os.getcwd()
-        model_cache = 'model_cache'
-        model_dir = os.path.join(parent_dir, model_cache)
+
+        # put model cache outside the project folder to avoid reloader loops:
+        model_dir = os.path.expanduser(os.environ.get("HF_MODEL_CACHE", "/tmp/model_cache"))
         os.makedirs(model_dir, exist_ok=True)
 
         device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        torch_dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
-        model_id = "openai/whisper-small"
+        # model_id = "openai/whisper-small"
+        model_id = "Oriserve/Whisper-Hindi2Hinglish-Prime"
+
         model = AutoModelForSpeechSeq2Seq.from_pretrained(
             model_id,
-            torch_dtype=torch_dtype,
+            dtype=dtype,
             low_cpu_mem_usage=True,
             use_safetensors=True,
             cache_dir=model_dir
@@ -52,7 +54,6 @@ def get_transcription_pipeline():
             max_new_tokens=128,
             chunk_length_s=30,
             batch_size=16,
-            torch_dtype=torch_dtype,
             device=device,
             generate_kwargs={"task": "transcribe"}
         )
@@ -162,25 +163,25 @@ def transcribe_whisper(file_path: str) -> Optional[str]:
 # ------- transcribe_pyaudio -------
 def transcribe_pyaudio(file_path: str) -> Optional[str]:
     """
-    Use speech_recognition (with AudioFile) to transcribe audio.
-    This function relies on the Google Web Speech API by default (recognize_google),
-    which requires internet access. Returns text or None if recognition fails.
+    Use speech_recognition to transcribe Hindi audio using Google Web Speech API.
     """
     recognizer = sr.Recognizer()
     try:
-        logger.info(f"transcribe_pyaudio: transcribing {file_path} using speech_recognition")
+        logger.info(f"transcribe_pyaudio: transcribing {file_path} (Hindi) using speech_recognition")
         with sr.AudioFile(file_path) as source:
             audio_data = recognizer.record(source)
 
-        # You can replace this with recognize_sphinx for offline (needs pocketsphinx).
-        text = recognizer.recognize_google(audio_data)
+        # Set language to Hindi (India)
+        text = recognizer.recognize_google(audio_data, language="hi-IN")
         return text or None
+
     except sr.UnknownValueError:
         logger.warning(f"transcribe_pyaudio: speech not understood for {file_path}")
         return None
     except sr.RequestError as e:
-        logger.exception(f"transcribe_pyaudio: request error (maybe network) for {file_path}, Error: {e}")
+        logger.exception(f"transcribe_pyaudio: request error for {file_path}, Error: {e}")
         raise
     except Exception as e:
         logger.exception(f"transcribe_pyaudio: general failure for {file_path}, Error: {e}")
         raise
+
